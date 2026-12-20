@@ -19,15 +19,28 @@ jobs:
 
       - name: Generate expandable file tree
         run: |
-          python3 -c '
-          import os, re, urllib.parse
+          python3 - <<'EOF'
+          import os
+          import re
+          import urllib.parse
 
-          IGNORE = {".git", ".github", ".gitignore", "README.md"}
+          IGNORE = {
+              ".git",
+              ".github",
+              ".gitignore",
+              ".gitattributes",
+              ".vs",
+              ".vscode",
+              "bin",
+              "obj",
+              "README.md",
+              "LICENSE",
+          }
 
           def build_expandable(dir_path=".", depth=0):
               entries = sorted(
                   [e for e in os.listdir(dir_path) if e not in IGNORE],
-                  key=lambda x: (not os.path.isdir(os.path.join(dir_path, x)), x.lower())
+                  key=lambda x: (not os.path.isdir(os.path.join(dir_path, x)), x.lower()),
               )
               lines = []
 
@@ -44,10 +57,10 @@ jobs:
                       lines.append("\n</blockquote>")
                       lines.append("</details>")
                   else:
-                      is_last = (i == len(entries) - 1)
+                      is_last = i == len(entries) - 1
                       connector = "└──" if is_last else "├──"
-                      encoded_path = urllib.parse.quote(full_path, safe="/")
-                      lines.append(f"<code>{connector}</code> <a href=\"{encoded_path}\">{entry}</a><br>")
+                      encoded_path = urllib.parse.quote(full_path.removeprefix("./"), safe="/")
+                      lines.append(f'<code>{connector}</code> <a href="{encoded_path}">{entry}</a><br>')
 
               return lines
 
@@ -55,16 +68,18 @@ jobs:
           with open("README.md", "r", encoding="utf-8") as f:
               content = f.read()
 
-          updated = re.sub(
+          updated, count = re.subn(
               r"<!-- TREE_START -->.*?<!-- TREE_END -->",
               f"<!-- TREE_START -->\n{tree_md}\n<!-- TREE_END -->",
               content,
-              flags=re.DOTALL
+              flags=re.DOTALL,
           )
+          if count == 0:
+              raise RuntimeError("Missing <!-- TREE_START --> / <!-- TREE_END --> markers in README.md")
 
           with open("README.md", "w", encoding="utf-8") as f:
               f.write(updated)
-          '
+          EOF
 
       - name: Commit updated README
         run: |
